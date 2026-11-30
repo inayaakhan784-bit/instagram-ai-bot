@@ -5,13 +5,13 @@ const app = express();
 app.use(express.json());
 
 const VERIFY_TOKEN = process.env.VERIFY_TOKEN;
-const ACCESS_TOKEN = process.env.INSTAGRAM_ACCESS_TOKEN;
-const IG_USER_ID = process.env.IG_USER_ID;
+const ACCESS_TOKEN = process.env.INSTAGRAM_ACCESS_TOKEN?.trim();
+const IG_USER_ID = process.env.IG_USER_ID?.trim();
 
 const VERSION = "v27.0";
 
 app.get("/", (req, res) => {
-  res.send("Instagram AI Bot is running!");
+  res.send("Instagram Bot is running!");
 });
 
 app.get("/webhook", (req, res) => {
@@ -27,46 +27,54 @@ app.get("/webhook", (req, res) => {
 });
 
 async function sendDM(userId, message) {
+  console.log("Token exists:", Boolean(ACCESS_TOKEN));
+  console.log("Token length:", ACCESS_TOKEN?.length || 0);
+  console.log("IG User ID exists:", Boolean(IG_USER_ID));
+
   if (!ACCESS_TOKEN || !IG_USER_ID) {
-    console.error("Missing Instagram environment variables");
+    console.error("Missing environment variables");
     return;
   }
 
-  const response = await fetch(
-    `https://graph.instagram.com/${VERSION}/${IG_USER_ID}/messages`,
-    {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${ACCESS_TOKEN}`,
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        recipient: { id: userId },
-        message: { text: message }
-      })
-    }
-  );
+  try {
+    const response = await fetch(
+      `https://graph.instagram.com/${VERSION}/${IG_USER_ID}/messages`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${ACCESS_TOKEN}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          recipient: { id: userId },
+          message: { text: message }
+        })
+      }
+    );
 
-  const result = await response.json();
-  console.log("Instagram response:", result);
+    const result = await response.json();
+    console.log("Instagram HTTP status:", response.status);
+    console.log("Instagram response:", result);
+
+  } catch (error) {
+    console.error("DM sending error:", error.message);
+  }
 }
 
 app.post("/webhook", async (req, res) => {
   res.sendStatus(200);
 
   try {
-    const entries = req.body.entry || [];
-
-    for (const entry of entries) {
+    for (const entry of req.body.entry || []) {
       for (const event of entry.messaging || []) {
         const senderId = event.sender?.id;
-        const message = event.message?.text;
+        const incoming = event.message?.text;
 
-        if (!senderId || !message || event.message?.is_echo) {
+        if (!senderId || !incoming || event.message?.is_echo) {
           continue;
         }
 
-        const text = message.toLowerCase();
+        const text = incoming.toLowerCase();
         let reply = "Hello! Thanks for messaging us.";
 
         if (text.includes("hi") || text.includes("hello")) {
@@ -90,5 +98,5 @@ app.post("/webhook", async (req, res) => {
 const PORT = process.env.PORT || 10000;
 
 app.listen(PORT, () => {
-  console.log(`Bot running on port ${PORT}`);
+  console.log("Bot running on port", PORT);
 });
