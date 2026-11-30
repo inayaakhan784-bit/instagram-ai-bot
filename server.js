@@ -7,15 +7,12 @@ app.use(express.json());
 const VERIFY_TOKEN = process.env.VERIFY_TOKEN;
 const ACCESS_TOKEN = process.env.INSTAGRAM_ACCESS_TOKEN;
 const IG_USER_ID = process.env.IG_USER_ID;
-
 const VERSION = "v27.0";
 
-// Welcome page
 app.get("/", (req, res) => {
-  res.send("Instagram Free Auto DM Bot is running!");
+  res.send("Instagram Bot is running!");
 });
 
-// Meta webhook verification
 app.get("/webhook", (req, res) => {
   const mode = req.query["hub.mode"];
   const token = req.query["hub.verify_token"];
@@ -28,89 +25,73 @@ app.get("/webhook", (req, res) => {
   res.sendStatus(403);
 });
 
-// Free keyword reply system
 function getReply(message) {
-  const msg = message.toLowerCase();
+  const msg = (message || "").toLowerCase();
 
-  if (msg.includes("hi") || msg.includes("hello") || msg.includes("hii")) {
-    return "Hello! Welcome 😊 How can I help you?";
+  if (msg.includes("hello") || msg.includes("hi")) {
+    return "Hello! 😊 Welcome. How can I help you?";
   }
 
-  if (msg.includes("price") || msg.includes("cost")) {
+  if (msg.includes("price")) {
     return "Please tell me which product you want to know about.";
   }
 
-  if (msg.includes("how are you")) {
-    return "I am fine, thank you! 😊 How are you?";
+  if (msg.includes("help")) {
+    return "Sure! How can I help you?";
   }
 
-  if (msg.includes("thank")) {
-    return "You're welcome! 😊";
+  if (msg.includes("नमस्ते") || msg.includes("हेलो")) {
+    return "नमस्ते! 😊 बताइए, मैं आपकी क्या मदद कर सकता हूँ?";
   }
 
-  if (msg.includes("namaste") || msg.includes("नमस्ते")) {
-    return "नमस्ते! 😊 बताइए, मैं आपकी क्या मदद करूँ?";
-  }
-
-  if (msg.includes("kaise ho")) {
-    return "मैं ठीक हूँ! आप कैसे हैं? 😊";
-  }
-
-  if (msg.includes("kumusta")) {
-    return "Mabuti naman! Ikaw, kumusta? 😊";
-  }
-
-  return "Thank you for your message! 😊 Please tell me how I can help you.";
+  return "Thanks for your message! 😊 We will reply soon.";
 }
 
-// Send Instagram DM
-async function sendDM(userId, message) {
-  const url = `https://graph.instagram.com/${VERSION}/${IG_USER_ID}/messages`;
+async function sendDM(userId, text) {
+  const response = await fetch(
+    `https://graph.instagram.com/${VERSION}/${IG_USER_ID}/messages`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${ACCESS_TOKEN}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        recipient: { id: userId },
+        message: { text }
+      })
+    }
+  );
 
-  const response = await fetch(url, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "Authorization": `Bearer ${ACCESS_TOKEN}`
-    },
-    body: JSON.stringify({
-      recipient: { id: userId },
-      message: { text: message }
-    })
-  });
-
-  const data = await response.json();
-
-  if (!response.ok) {
-    console.error("Instagram API error:", data);
-  } else {
-    console.log("DM sent successfully");
-  }
+  const result = await response.json();
+  console.log("Instagram response:", result);
 }
 
-// Receive Instagram messages
-app.post("/webhook", (req, res) => {
+app.post("/webhook", async (req, res) => {
   res.sendStatus(200);
 
-  const entries = req.body.entry || [];
+  try {
+    const entries = req.body.entry || [];
 
-  for (const entry of entries) {
-    const events = entry.messaging || [];
+    for (const entry of entries) {
+      for (const event of entry.messaging || []) {
+        const senderId = event.sender?.id;
+        const message = event.message?.text;
 
-    for (const event of events) {
-      if (event.message && !event.message.is_echo && event.message.text) {
-        const senderId = event.sender.id;
-        const reply = getReply(event.message.text);
+        if (!senderId || !message || event.message?.is_echo) {
+          continue;
+        }
 
-        sendDM(senderId, reply).catch(console.error);
+        const reply = getReply(message);
+        await sendDM(senderId, reply);
       }
     }
+  } catch (error) {
+    console.error("Webhook error:", error);
   }
 });
 
 const PORT = process.env.PORT || 3000;
-
 app.listen(PORT, () => {
   console.log(`Bot running on port ${PORT}`);
 });
-
