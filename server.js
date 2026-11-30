@@ -7,10 +7,11 @@ app.use(express.json());
 const VERIFY_TOKEN = process.env.VERIFY_TOKEN;
 const ACCESS_TOKEN = process.env.INSTAGRAM_ACCESS_TOKEN;
 const IG_USER_ID = process.env.IG_USER_ID;
+
 const VERSION = "v27.0";
 
 app.get("/", (req, res) => {
-  res.send("Instagram Bot is running!");
+  res.send("Instagram AI Bot is running!");
 });
 
 app.get("/webhook", (req, res) => {
@@ -22,32 +23,15 @@ app.get("/webhook", (req, res) => {
     return res.status(200).send(challenge);
   }
 
-  res.sendStatus(403);
+  return res.sendStatus(403);
 });
 
-function getReply(message) {
-  const msg = (message || "").toLowerCase();
-
-  if (msg.includes("hello") || msg.includes("hi")) {
-    return "Hello! 😊 Welcome. How can I help you?";
+async function sendDM(userId, message) {
+  if (!ACCESS_TOKEN || !IG_USER_ID) {
+    console.error("Missing Instagram environment variables");
+    return;
   }
 
-  if (msg.includes("price")) {
-    return "Please tell me which product you want to know about.";
-  }
-
-  if (msg.includes("help")) {
-    return "Sure! How can I help you?";
-  }
-
-  if (msg.includes("नमस्ते") || msg.includes("हेलो")) {
-    return "नमस्ते! 😊 बताइए, मैं आपकी क्या मदद कर सकता हूँ?";
-  }
-
-  return "Thanks for your message! 😊 We will reply soon.";
-}
-
-async function sendDM(userId, text) {
   const response = await fetch(
     `https://graph.instagram.com/${VERSION}/${IG_USER_ID}/messages`,
     {
@@ -58,7 +42,7 @@ async function sendDM(userId, text) {
       },
       body: JSON.stringify({
         recipient: { id: userId },
-        message: { text }
+        message: { text: message }
       })
     }
   );
@@ -82,7 +66,19 @@ app.post("/webhook", async (req, res) => {
           continue;
         }
 
-        const reply = getReply(message);
+        const text = message.toLowerCase();
+        let reply = "Hello! Thanks for messaging us.";
+
+        if (text.includes("hi") || text.includes("hello")) {
+          reply = "Hello! 😊 How can I help you?";
+        } else if (text.includes("price")) {
+          reply = "Please tell me which product price you want to know.";
+        } else if (text.includes("help")) {
+          reply = "Sure! How can I help you?";
+        } else if (text.includes("thanks")) {
+          reply = "You're welcome! 😊";
+        }
+
         await sendDM(senderId, reply);
       }
     }
@@ -91,7 +87,8 @@ app.post("/webhook", async (req, res) => {
   }
 });
 
-const PORT = process.env.PORT || 3000;
+const PORT = process.env.PORT || 10000;
+
 app.listen(PORT, () => {
   console.log(`Bot running on port ${PORT}`);
 });
